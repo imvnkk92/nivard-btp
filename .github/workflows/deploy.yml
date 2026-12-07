@@ -57,6 +57,7 @@ jobs:
               environment:
                 - DATABASE_URL=postgresql://nivard:nivard123@postgres:5432/nivard
                 - NODE_ENV=production
+                - ALLOW_HTTP=true
               depends_on:
                 - postgres
               networks:
@@ -67,9 +68,6 @@ jobs:
                 - POSTGRES_USER=nivard
                 - POSTGRES_PASSWORD=nivard123
                 - POSTGRES_DB=nivard
-                - DATABASE_URL=postgresql://nivard:nivard123@postgres:5432/nivard
-                - NODE_ENV=production
-                - ALLOW_HTTP=true
               volumes:
                 - postgres-data:/var/lib/postgresql/data
               networks:
