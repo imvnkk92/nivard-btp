@@ -1,0 +1,67 @@
+# ─────────────────────────────────────────────
+# Dockerfile – Frontend NIVARD BTP (React/Vite → Nginx)
+# ─────────────────────────────────────────────
+# Note : en production AWS, le frontend compilé est servi
+# directement par le backend (voir Dockerfile.backend).
+# Ce Dockerfile est utile si on veut un container frontend
+# séparé (CDN, CloudFront, etc.) — Phase 2 du lab.
+
+# ── Étape 1 : build React ────────────────────
+FROM node:22-alpine AS builder
+
+WORKDIR /app
+
+COPY package*.json ./
+COPY tsconfig.json ./
+COPY vite.config.ts ./
+RUN npm ci
+
+COPY web/ ./web/
+COPY shared/ ./shared/
+
+RUN npm run build
+
+# ── Étape 2 : servir avec Nginx ──────────────
+FROM nginx:1.27-alpine AS production
+
+# Supprimer la config Nginx par défaut
+RUN rm /etc/nginx/conf.d/default.conf
+
+# Config Nginx pour React SPA (toutes les routes → index.html)
+COPY --from=builder /app/dist/ /usr/share/nginx/html/
+
+RUN cat > /etc/nginx/conf.d/nivard.conf << 'EOF'
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Compression gzip
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript;
+
+    # Cache assets statiques (JS/CSS avec hash)
+    location ~* \.(js|css|png|jpg|ico|svg|woff2)$ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # SPA fallback : toutes les routes vers index.html
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Proxy API vers le backend
+    location /api/ {
+        proxy_pass http://backend:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+EOF
+
+EXPOSE 80
+
+HEALTHCHECK --interval=30s --timeout=3s \
+  CMD wget -qO- http://localhost/index.html || exit 1

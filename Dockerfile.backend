@@ -1,0 +1,58 @@
+# ─────────────────────────────────────────────
+# Dockerfile – Backend NIVARD BTP (Node/Fastify)
+# ─────────────────────────────────────────────
+
+# ── Étape 1 : build ──────────────────────────
+FROM node:22-alpine AS builder
+
+WORKDIR /app
+
+# Copier les fichiers de dépendances en premier (cache Docker)
+COPY package*.json ./
+COPY tsconfig.json ./
+COPY vite.config.ts ./
+
+# Installer TOUTES les dépendances (dev incluses pour le build)
+RUN npm ci
+
+# Copier le code source
+COPY server/ ./server/
+COPY shared/ ./shared/
+COPY web/ ./web/
+COPY migrations/ ./migrations/
+
+# Compiler le frontend (sera servi par le backend)
+RUN npm run build
+
+# ── Étape 2 : image de production ────────────
+FROM node:22-alpine AS production
+
+WORKDIR /app
+
+# Utilisateur non-root pour la sécurité
+RUN addgroup -S nivard && adduser -S nivard -G nivard
+
+# Copier uniquement les dépendances de production
+COPY package*.json ./
+RUN npm ci --omit=dev && npm install tsx && npm cache clean --force
+
+# Copier le code serveur et les assets compilés
+COPY --from=builder /app/server/ ./server/
+COPY --from=builder /app/shared/ ./shared/
+COPY --from=builder /app/migrations/ ./migrations/
+COPY --from=builder /app/dist/ ./dist/
+
+# Dossier pour les fichiers uploadés (PDFs, etc.)
+RUN mkdir -p /app/storage && chown -R nivard:nivard /app
+
+USER nivard
+
+# Port exposé par Fastify
+EXPOSE 3000
+
+# Healthcheck : vérifie que l'API répond
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://localhost:3000/api/health || exit 1
+
+# Lancer le serveur
+CMD ["node", "--import", "tsx/esm", "server/src/index.ts"]

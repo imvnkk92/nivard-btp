@@ -1,0 +1,100 @@
+# ─────────────────────────────────────────────────────────────────
+# docker-compose.yml – NIVARD BTP Gestion (environnement local)
+#
+# Usage :
+#   docker compose up -d          → démarrer
+#   docker compose logs -f        → voir les logs
+#   docker compose down           → arrêter
+#   docker compose down -v        → arrêter + supprimer la base
+#
+# Variables d'environnement : copier .env.example → .env
+# ─────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Base de données PostgreSQL ──────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: nivard-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nivard}
+      POSTGRES_USER: ${POSTGRES_USER:-nivard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+    volumes:
+      # Données persistantes (survit aux `docker compose down`)
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      # Accessible depuis la machine hôte pour pgAdmin/DBeaver
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nivard} -d ${POSTGRES_DB:-nivard}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nivard-net
+
+  # ── Backend Node/Fastify ────────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      target: production
+    container_name: nivard-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy   # attend que Postgres soit prêt
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nivard}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-nivard}
+      JWT_SECRET: ${JWT_SECRET:?Définir JWT_SECRET dans .env}
+      # Optionnels
+      STORAGE_PATH: /app/storage
+    volumes:
+      # PDFs et fichiers uploadés — persistants
+      - storage_data:/app/storage
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - nivard-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ── Frontend Nginx (optionnel en local) ─────────────────────────
+  # En local on peut accéder directement via le backend sur :3000
+  # Ce service est utile pour tester la config Nginx avant AWS
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      target: production
+    container_name: nivard-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+    networks:
+      - nivard-net
+    profiles:
+      # Désactivé par défaut — activer avec : docker compose --profile nginx up
+      - nginx
+
+# ── Volumes persistants ─────────────────────────────────────────
+volumes:
+  postgres_data:
+    driver: local
+  storage_data:
+    driver: local
+
+# ── Réseau interne ──────────────────────────────────────────────
+networks:
+  nivard-net:
+    driver: bridge

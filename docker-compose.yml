@@ -1,0 +1,53 @@
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: nivard-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nivard}
+      POSTGRES_USER: ${POSTGRES_USER:-nivard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nivard -d nivard"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nivard-net
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      target: production
+    container_name: nivard-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://nivard:${POSTGRES_PASSWORD}@postgres:5432/nivard
+      JWT_SECRET: ${JWT_SECRET}
+      ALLOW_HTTP: "true"
+      COOKIE_SECURE: "false"
+      HOST: "0.0.0.0"
+      STORAGE_PATH: /app/storage
+    volumes:
+      - storage_data:/app/storage
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - nivard-net
+
+volumes:
+  postgres_data:
+  storage_data:
+
+networks:
+  nivard-net:
+    driver: bridge
