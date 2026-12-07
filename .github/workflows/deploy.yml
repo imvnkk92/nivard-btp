@@ -58,6 +58,7 @@ jobs:
                 - DATABASE_URL=postgresql://nivard:nivard123@postgres:5432/nivard
                 - NODE_ENV=production
                 - ALLOW_HTTP=true
+                - HOST=0.0.0.0
               depends_on:
                 - postgres
               networks:
