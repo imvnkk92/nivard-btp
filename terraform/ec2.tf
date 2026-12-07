@@ -44,3 +44,8 @@ output "backend_ip" {
   value       = aws_eip.backend.public_ip
   description = "IP publique du serveur backend"
 }
+
+resource "aws_ecr_repository" "nivard_btp" {
+  name         = "nivard-btp"
+  force_delete = true
+}
