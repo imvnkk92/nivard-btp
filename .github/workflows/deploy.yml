@@ -1,0 +1,78 @@
+name: Deploy Nivard BTP
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v2
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: eu-west-3
+
+    - name: Login to ECR
+      id: login-ecr
+      uses: aws-actions/amazon-ecr-login@v1
+
+    - name: Vider les anciennes images ECR
+      run: |
+        OLD=$(aws ecr list-images --repository-name nivard-btp \
+          --region eu-west-3 --query 'imageIds[?!imageTag]' --output json)
+        if [ "$OLD" != "[]" ]; then
+          aws ecr batch-delete-image --repository-name nivard-btp \
+            --region eu-west-3 --image-ids "$OLD"
+        fi
+
+    - name: Build and push Docker image
+      run: |
+        docker build -f Dockerfile.backend -t ${{ steps.login-ecr.outputs.registry }}/nivard-btp:latest .
+        docker push ${{ steps.login-ecr.outputs.registry }}/nivard-btp:latest
+
+    - name: Deploy to EC2
+      uses: appleboy/ssh-action@v1.0.0
+      with:
+        host: ${{ secrets.EC2_HOST }}
+        username: ec2-user
+        key: ${{ secrets.SSH_PRIVATE_KEY }}
+        script: |
+          aws ecr get-login-password --region eu-west-3 | docker login --username AWS --password-stdin ${{ steps.login-ecr.outputs.registry }}
+          export ECR_IMAGE=${{ steps.login-ecr.outputs.registry }}/nivard-btp:latest
+          cat > /home/ec2-user/docker-compose.yml << 'EOF'
+          services:
+            backend:
+              image: ${ECR_IMAGE}
+              ports:
+                - "3000:3000"
+              environment:
+                - DATABASE_URL=postgresql://nivard:nivard123@postgres:5432/nivard
+                - NODE_ENV=production
+              depends_on:
+                - postgres
+              networks:
+                - nivard-network
+            postgres:
+              image: postgres:15
+              environment:
+                - POSTGRES_USER=nivard
+                - POSTGRES_PASSWORD=nivard123
+                - POSTGRES_DB=nivard
+              volumes:
+                - postgres-data:/var/lib/postgresql/data
+              networks:
+                - nivard-network
+          volumes:
+            postgres-data:
+          networks:
+            nivard-network:
+          EOF
+          docker-compose pull
+          docker-compose up -d
