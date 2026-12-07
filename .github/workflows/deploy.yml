@@ -44,6 +44,8 @@ jobs:
         username: ec2-user
         key: ${{ secrets.SSH_PRIVATE_KEY }}
         script: |
+          sudo curl -L "https://github.com/docker/compose/releases/download/v2.24.0/docker-compose-linux-x86_64" -o /usr/local/bin/docker-compose
+          sudo chmod +x /usr/local/bin/docker-compose
           aws ecr get-login-password --region eu-west-3 | docker login --username AWS --password-stdin ${{ steps.login-ecr.outputs.registry }}
           export ECR_IMAGE=${{ steps.login-ecr.outputs.registry }}/nivard-btp:latest
           cat > /home/ec2-user/docker-compose.yml << 'EOF'
