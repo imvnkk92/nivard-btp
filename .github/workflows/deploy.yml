@@ -48,6 +48,9 @@ jobs:
           sudo chmod +x /usr/local/bin/docker-compose
           aws ecr get-login-password --region eu-west-3 | docker login --username AWS --password-stdin ${{ steps.login-ecr.outputs.registry }}
           export ECR_IMAGE=${{ steps.login-ecr.outputs.registry }}/nivard-btp:latest
+          export POSTGRES_USER=${{ secrets.POSTGRES_USER }}
+          export POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+          export POSTGRES_DB=${{ secrets.POSTGRES_DB }}
           cat > /home/ec2-user/docker-compose.yml << 'EOF'
           services:
             backend:
@@ -55,7 +58,7 @@ jobs:
               ports:
                 - "3000:3000"
               environment:
-                - DATABASE_URL=postgresql://nivard:nivard123@postgres:5432/nivard
+                - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
                 - NODE_ENV=production
                 - ALLOW_HTTP=true
                 - HOST=0.0.0.0
@@ -66,9 +69,9 @@ jobs:
             postgres:
               image: postgres:15
               environment:
-                - POSTGRES_USER=nivard
-                - POSTGRES_PASSWORD=nivard123
-                - POSTGRES_DB=nivard
+                - POSTGRES_USER=${POSTGRES_USER}
+                - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+                - POSTGRES_DB=${POSTGRES_DB}
               volumes:
                 - postgres-data:/var/lib/postgresql/data
               networks:
