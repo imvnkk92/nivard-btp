@@ -55,6 +55,7 @@ jobs:
           services:
             backend:
               image: ${ECR_IMAGE}
+              restart: unless-stopped
               ports:
                 - "3000:3000"
               environment:
@@ -68,6 +69,7 @@ jobs:
                 - nivard-network
             postgres:
               image: postgres:15
+              restart: unless-stopped
               environment:
                 - POSTGRES_USER=${POSTGRES_USER}
                 - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
@@ -83,3 +85,15 @@ jobs:
           EOF
           docker-compose pull
           docker-compose up -d
+          docker image prune -f
+          echo "Verification de l'application..."
+          for i in $(seq 1 12); do
+            if curl -fs http://localhost:3000/api/health > /dev/null; then
+              echo "Application OK"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "ECHEC : l'application ne repond pas"
+          docker-compose logs --tail 30 backend
+          exit 1
