@@ -80,3 +80,10 @@ terraform apply
 
 ```
 
+## Sauvegardes PostgreSQL
+
+Le script `scripts/backup-db.sh` exporte la base vers un bucket S3 chiffré (conservation 30 jours).
+Installation sur le serveur : copier le script, `chmod +x`, puis planifier avec cron :
+`0 3 * * * /home/ec2-user/backup-db.sh >> /home/ec2-user/backup.log 2>&1`
+Aucun mot de passe dans le script : accès à S3 par le rôle IAM de l'instance.
+
