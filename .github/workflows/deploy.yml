@@ -49,7 +49,12 @@ jobs:
           aws ecr get-login-password --region eu-west-3 | docker login --username AWS --password-stdin ${{ steps.login-ecr.outputs.registry }}
           export ECR_IMAGE=${{ steps.login-ecr.outputs.registry }}/nivard-btp:latest
           export POSTGRES_USER=${{ secrets.POSTGRES_USER }}
-          export POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_PASSWORD=$(aws secretsmanager get-secret-value --secret-id nivard/db-password --region eu-west-3 --query SecretString --output text)
+          if [ -z "$POSTGRES_PASSWORD" ] || [ "$POSTGRES_PASSWORD" = "None" ]; then
+            echo "ECHEC : mot de passe introuvable dans Secrets Manager (nivard/db-password)"
+            exit 1
+          fi
+          export POSTGRES_PASSWORD
           export POSTGRES_DB=${{ secrets.POSTGRES_DB }}
           cat > /home/ec2-user/docker-compose.yml << 'EOF'
           services:
